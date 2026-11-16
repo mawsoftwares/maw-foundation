@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
 import {
-  ListPage,
   DataTable,
   Badge,
   Button,
@@ -11,6 +10,7 @@ import {
   type ColumnDef,
   type SortState,
 } from '@mawsoftwares/ui-web';
+import { ListPage } from '../../../shell/ListPage';
 import type { UserResponseDto } from './types';
 import type { AccountStatusValue } from '@mawsoftwares/sdk/security/AccountStatus';
 
@@ -131,20 +131,10 @@ export function UsersList({
       filter={filter}
       onFilterChange={onFilterChange}
       searchPlaceholder="Search by name or email..."
-      toolbar={
-        <Select
-          name="status-filter"
-          value={statusFilter}
-          onChange={(e) => onStatusFilterChange(e.target.value)}
-          options={[
-            { label: 'All Statuses', value: 'ALL' },
+      filters={[{ key: 'status', label: 'Status', type: 'select', value: statusFilter, defaultValue: 'ALL', onChange: onStatusFilterChange, options: [{ label: 'All Statuses', value: 'ALL' },
             { label: 'Active', value: 'ACTIVE' },
             { label: 'Inactive', value: 'SUSPENDED' },
-            { label: 'Pending', value: 'PENDING_VERIFICATION' }
-          ]}
-          style={{ minWidth: 160 }}
-        />
-      }
+            { label: 'Pending', value: 'PENDING_VERIFICATION' }] }]}
     >
       <DataTable
         columns={columns}

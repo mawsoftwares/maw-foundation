@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '@mawsoftwares/api-client';
-import { ListPage, DataTable, Badge, Button, useDynamicAccess, useToast, ErrorState, PageLoader, type ColumnDef } from '@mawsoftwares/ui-web';
+import { DataTable, Badge, Button, useDynamicAccess, useToast, ErrorState, PageLoader, type ColumnDef } from '@mawsoftwares/ui-web';
+import { ListPage } from '../shell/ListPage';
 import { client } from '../api';
 
 interface Bill {

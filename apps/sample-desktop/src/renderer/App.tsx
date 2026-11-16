@@ -324,6 +324,9 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
       case 'verify': return <VerifyEmailForm client={client} onSwitchToLogin={() => goAuth('login')} />;
       default: return (
         <LoginForm
+          defaultEmail="owner@demo.test"
+          defaultPassword="password123"
+          hint={<><strong>Demo accounts</strong><br />superadmin@ · owner@ · manager@ · clerk@demo.test<br />Password: <code>password123</code></>}
           onSwitchToRegister={() => goAuth('register')}
           onSwitchToForgot={() => goAuth('forgot')}
           onSwitchToVerify={() => goAuth('verify')}

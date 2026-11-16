@@ -6,8 +6,8 @@ import {
   Toggle,
   useFeatureFlags,
   useDynamicAccess,
-  ListPage,
 } from '@mawsoftwares/ui-web';
+import { ListPage } from '../shell/ListPage';
 
 export function FeatureFlagsView(): ReactNode {
   const { flags: ffFlags, _demoToggleFlag } = useFeatureFlags();

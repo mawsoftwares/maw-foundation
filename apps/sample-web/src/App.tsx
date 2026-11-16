@@ -67,7 +67,8 @@ import { FRONTEND_MODULES } from './module';
 // @scaffold:imports
 import { loadMenuTree, flattenMenuTree, findMenuKeyByPath, MENUS_CHANGED_EVENT, type MenuTreeNode } from './menu-tree';
 import { buildPageBreadcrumbs, sidebarActiveKey } from './nav-breadcrumbs';
-import { TopBarActions } from './shell/TopBarActions';
+import { CrumbStrip, HeaderFrame, HeaderLeft, HeaderRight } from './shell/AppHeader';
+import { nestUnderSettings } from './shell/settingsNav';
 import { AppConfigProvider } from './config-context';
 
 
@@ -466,7 +467,7 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
     return () => { cancelled = true; };
   }, [session, menuVersion]);
 
-  const allNavItems = dynamicNavItems ?? NAV_ITEMS;
+  const allNavItems = useMemo(() => nestUnderSettings(dynamicNavItems ?? NAV_ITEMS), [dynamicNavItems]);
 
   const navConfig = useMemo<NavigationConfig>(() => {
     const flagByKey = new Map(flattenMenuTree(menuTree ?? []).map((n) => [n.key, n.featureFlag]));
@@ -503,6 +504,9 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
       case 'verify': return <VerifyEmailForm client={client} onSwitchToLogin={() => goAuth('login')} initialToken={authToken} />;
       default: return (
         <LoginForm
+          defaultEmail="owner@demo.test"
+          defaultPassword="password123"
+          hint={<><strong>Demo accounts</strong><br />superadmin@ · owner@ · manager@ · clerk@demo.test<br />Password: <code>password123</code></>}
           onSwitchToRegister={() => goAuth('register')}
           onSwitchToForgot={(email) => goAuth('forgot', email)}
           onSwitchToVerify={() => goAuth('verify')}
@@ -514,6 +518,7 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
   return (
     <SharedThemeContext.Provider value={baseThemeFor}>
     <NavigationProvider config={navConfig}>
+      <HeaderFrame title="MAW Foundation">
       <AppShell
         layout={effectiveUi === null || effectiveUi.layout.source === 'default' ? undefined : effectiveUi.layout}
         sidebar={
@@ -522,14 +527,16 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
             footer={(collapsed) => <SidebarUser collapsed={collapsed} name={session.userId} role={session.role} />}
           />
         }
-        header={<Breadcrumbs />}
-        actions={<TopBarActions />}
+        header={<HeaderLeft />}
+        actions={<HeaderRight />}
       >
+        <CrumbStrip />
         <OfflineBanner style={{ marginBottom: 'var(--maw-space-md)' }} />
         <PagePathsProvider base={urlBase} entries={pagePaths}>
           <PageContent page={page} onFeatureChange={handleFeatureChange} featureOverrides={featureOverrides} />
         </PagePathsProvider>
       </AppShell>
+      </HeaderFrame>
       {previewUi !== null && (
         <div
           role="status"

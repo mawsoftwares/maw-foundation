@@ -9,7 +9,12 @@ export interface LoginFormProps {
   readonly onSwitchToVerify?: () => void;
   readonly title?: string;
   readonly subtitle?: string;
+  /** Initial value of the email field. Empty by default: never ship a real or demo address as a default. */
   readonly defaultEmail?: string;
+  /** Initial value of the password field. Empty by default; set it only in a local demo app. */
+  readonly defaultPassword?: string;
+  /** Optional note under the form (for example demo accounts in a sample app). Nothing is shown unless the app passes it. */
+  readonly hint?: ReactNode;
 }
 
 export function LoginForm({
@@ -18,14 +23,16 @@ export function LoginForm({
   onSwitchToVerify,
   title = 'Sign In',
   subtitle = 'Please enter your credentials to continue',
-  defaultEmail = 'mindsatworksolutions@gmail.com',
+  defaultEmail = '',
+  defaultPassword = '',
+  hint,
 }: LoginFormProps = {}): ReactNode {
   const { login } = useAuth();
   const t = useAuthT();
   const toast = useToast();
 
   const form = useForm({
-    initialValues: { email: defaultEmail, password: 'password123' },
+    initialValues: { email: defaultEmail, password: defaultPassword },
     fields: {
       email: { required: true },
       password: { required: true },
@@ -95,12 +102,11 @@ export function LoginForm({
           </div>
         )}
 
-        <div style={{ marginTop: 'var(--maw-space-lg)', padding: 'var(--maw-space-md)', background: 'var(--maw-bgMuted)', borderRadius: 'var(--maw-radius-md)', fontSize: 'var(--maw-text-xs)', color: 'var(--maw-fgMuted)' }}>
-          <strong>Test accounts</strong><br />
-          superadmin@demo.test · owner@demo.test · manager@demo.test · clerk@demo.test<br />
-          Also: mindsatworksolutions@gmail.com · poonamdhomane89@gmail.com<br />
-          Password: <code>password123</code>
-        </div>
+        {hint === undefined ? null : (
+          <div style={{ marginTop: 'var(--maw-space-lg)', padding: 'var(--maw-space-md)', background: 'var(--maw-bgMuted)', borderRadius: 'var(--maw-radius-md)', fontSize: 'var(--maw-text-xs)', color: 'var(--maw-fgMuted)' }}>
+            {hint}
+          </div>
+        )}
       </Card>
     </AuthScreen>
   );
