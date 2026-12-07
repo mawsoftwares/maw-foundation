@@ -1,5 +1,11 @@
 # @mawsoftwares/ui-web
 
+## 1.2.0
+
+### Minor Changes
+
+- 045547c: Add `ConnectionGate`, `ConnectionLostScreen` and `useConnectionStatus`: a full-screen "no internet connection" screen with Try again and automatic recovery, usable with no provider.
+
 ## 1.1.0
 
 ### Minor Changes
