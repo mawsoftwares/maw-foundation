@@ -1,0 +1,32 @@
+{
+  "name": "@mawsoftwares/desktop-activation",
+  "version": "0.1.0",
+  "description": "Install protection for Electron desktop apps: the app opens only with a signed activation code that we issue (offline Ed25519, per-app scope, expiry + grace). Includes the issuing CLI.",
+  "main": "index.cjs",
+  "exports": {
+    ".": "./index.cjs",
+    "./verify": "./verify.cjs"
+  },
+  "bin": {
+    "maw-activation": "bin/maw-activation.cjs"
+  },
+  "files": ["index.cjs", "verify.cjs", "preload.cjs", "activate.html", "bin", "README.md"],
+  "scripts": {
+    "test": "node --test test/activation.test.cjs"
+  },
+  "peerDependencies": {
+    "electron": ">=28"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mawsoftwares/maw-foundation.git",
+    "directory": "packages/desktop-activation"
+  },
+  "license": "MIT",
+  "private": false,
+  "keywords": ["electron", "activation", "license", "desktop"],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  }
+}
