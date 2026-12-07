@@ -258,6 +258,15 @@ export {
   type OfflineProviderProps,
   type ConflictResolutionDialogProps,
 } from './offline';
+export {
+  ConnectionGate,
+  ConnectionLostScreen,
+  useConnectionStatus,
+  type ConnectionGateProps,
+  type ConnectionLostScreenProps,
+  type ConnectionOptions,
+  type ConnectionStatus,
+} from './connection-gate';
 
 // Dashboard
 export {
