@@ -8,8 +8,9 @@ import {
   Avatar,
   Icon,
   IconButton,
-  Popover,
 } from '@mawsoftwares/ui-web';
+import { ZoomSafePopover as Popover } from './ZoomSafePopover';
+import { TypographyControls } from './TypographyControls';
 import { AVAILABLE_TENANTS } from '../brand-setup';
 import { client } from '../api';
 import { API_BASE_URL } from '../config';
@@ -153,6 +154,8 @@ export function TopBarActions({ style, className }: { style?: CSSProperties; cla
           {isDark ? '☀️ Light' : '🌙 Dark'}
         </Button>
       </div>
+
+      <TypographyControls />
 
       <Button
         variant="danger"

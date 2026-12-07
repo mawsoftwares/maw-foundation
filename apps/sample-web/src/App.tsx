@@ -52,6 +52,7 @@ import { RbacView } from './features/rbac';
 import { FeatureFlagsView } from './features/feature-flags';
 import { MenusView } from './features/menus';
 import { ThemeSettingsView, DESIGN_MD_STORAGE_KEY, DESIGN_MD_CONTENT_STORAGE_KEY } from './features/theme-settings';
+import { DEFAULT_TYPOGRAPHY, applyTypography, readTypography } from './typography-settings';
 import { SuperAdminView } from './features/superadmin';
 import { MessagingView } from './features/messaging';
 import { StorageView } from './features/storage-page';
@@ -346,6 +347,10 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
   const [page, setPage] = useState<Page>(() => pageFromPathname(window.location.pathname, urlBase, []));
 
   useEffect(() => {
+    // The app's own typography, plus this user's saved font / text size; a cached published theme can set the default.
+    applyTypography(DEFAULT_TYPOGRAPHY);
+    const cachedMd = localStorage.getItem(DESIGN_MD_CONTENT_STORAGE_KEY);
+    if (cachedMd !== null) applyTypography(readTypography(cachedMd));
     const stored = localStorage.getItem(DESIGN_MD_STORAGE_KEY);
     if (stored === null) return;
     try {
@@ -380,6 +385,7 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
         const normalized = normalizeDesignMarkdown(designMd);
         if (normalized.recognized.length === 0) return;
         setSharedOverrides(normalized.overrides);
+        applyTypography(readTypography(normalized.canonical)); // published font + size reach every user
         localStorage.setItem(DESIGN_MD_STORAGE_KEY, JSON.stringify(normalized.overrides));
         localStorage.setItem(DESIGN_MD_CONTENT_STORAGE_KEY, normalized.canonical);
       } catch {
