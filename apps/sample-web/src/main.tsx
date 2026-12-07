@@ -9,6 +9,11 @@ import { staticBrandProvider, DEFAULT_TENANT } from './brand-setup';
 import { themeRegistry } from './themes';
 import { store } from './store';
 import { ACTIVE_AUDIENCE, redirectIntoBase } from './route-bases';
+import { initAppearance } from './shell/appearance';
+import { appearance } from './shell/appearance.config';
+import { SplashGate, SplashScreen } from './shell/Splash';
+
+initAppearance(appearance);
 
 // All page URLs live under the audience base (/admin); move bookmarks and the bare root there before first render.
 redirectIntoBase(ACTIVE_AUDIENCE, import.meta.env.BASE_URL);
@@ -79,16 +84,13 @@ i18n.registerLocale('mr', {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <SplashGate>
     <Provider store={store}>
       <BrandProvider
         tenantId={DEFAULT_TENANT}
         provider={staticBrandProvider}
         themes={themeRegistry}
-        loadingFallback={
-          <div className="maw-auth-screen" style={{ color: 'var(--maw-fgMuted)' }}>
-            Loading brand...
-          </div>
-        }
+        loadingFallback={<SplashScreen />}
       >
         <I18nProvider defaultLocale="en">
           <ToastProvider>
@@ -97,5 +99,6 @@ createRoot(document.getElementById('root')!).render(
         </I18nProvider>
       </BrandProvider>
     </Provider>
+    </SplashGate>
   </StrictMode>,
 );

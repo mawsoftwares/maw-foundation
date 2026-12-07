@@ -52,6 +52,7 @@ import { RbacView } from './features/rbac';
 import { FeatureFlagsView } from './features/feature-flags';
 import { MenusView } from './features/menus';
 import { ThemeSettingsView, DESIGN_MD_STORAGE_KEY, DESIGN_MD_CONTENT_STORAGE_KEY } from './features/theme-settings';
+import { DEFAULT_TYPOGRAPHY, applyTypography, readTypography } from './typography-settings';
 import { SuperAdminView } from './features/superadmin';
 import { MessagingView } from './features/messaging';
 import { StorageView } from './features/storage-page';
@@ -67,7 +68,8 @@ import { FRONTEND_MODULES } from './module';
 // @scaffold:imports
 import { loadMenuTree, flattenMenuTree, findMenuKeyByPath, MENUS_CHANGED_EVENT, type MenuTreeNode } from './menu-tree';
 import { buildPageBreadcrumbs, sidebarActiveKey } from './nav-breadcrumbs';
-import { TopBarActions } from './shell/TopBarActions';
+import { CrumbStrip, HeaderFrame, HeaderLeft, HeaderRight } from './shell/AppHeader';
+import { nestUnderSettings } from './shell/settingsNav';
 import { AppConfigProvider } from './config-context';
 
 
@@ -345,6 +347,10 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
   const [page, setPage] = useState<Page>(() => pageFromPathname(window.location.pathname, urlBase, []));
 
   useEffect(() => {
+    // The app's own typography, plus this user's saved font / text size; a cached published theme can set the default.
+    applyTypography(DEFAULT_TYPOGRAPHY);
+    const cachedMd = localStorage.getItem(DESIGN_MD_CONTENT_STORAGE_KEY);
+    if (cachedMd !== null) applyTypography(readTypography(cachedMd));
     const stored = localStorage.getItem(DESIGN_MD_STORAGE_KEY);
     if (stored === null) return;
     try {
@@ -379,6 +385,7 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
         const normalized = normalizeDesignMarkdown(designMd);
         if (normalized.recognized.length === 0) return;
         setSharedOverrides(normalized.overrides);
+        applyTypography(readTypography(normalized.canonical)); // published font + size reach every user
         localStorage.setItem(DESIGN_MD_STORAGE_KEY, JSON.stringify(normalized.overrides));
         localStorage.setItem(DESIGN_MD_CONTENT_STORAGE_KEY, normalized.canonical);
       } catch {
@@ -466,7 +473,7 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
     return () => { cancelled = true; };
   }, [session, menuVersion]);
 
-  const allNavItems = dynamicNavItems ?? NAV_ITEMS;
+  const allNavItems = useMemo(() => nestUnderSettings(dynamicNavItems ?? NAV_ITEMS), [dynamicNavItems]);
 
   const navConfig = useMemo<NavigationConfig>(() => {
     const flagByKey = new Map(flattenMenuTree(menuTree ?? []).map((n) => [n.key, n.featureFlag]));
@@ -503,6 +510,9 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
       case 'verify': return <VerifyEmailForm client={client} onSwitchToLogin={() => goAuth('login')} initialToken={authToken} />;
       default: return (
         <LoginForm
+          defaultEmail="owner@demo.test"
+          defaultPassword="password123"
+          hint={<><strong>Demo accounts</strong><br />superadmin@ · owner@ · manager@ · clerk@demo.test<br />Password: <code>password123</code></>}
           onSwitchToRegister={() => goAuth('register')}
           onSwitchToForgot={(email) => goAuth('forgot', email)}
           onSwitchToVerify={() => goAuth('verify')}
@@ -514,6 +524,7 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
   return (
     <SharedThemeContext.Provider value={baseThemeFor}>
     <NavigationProvider config={navConfig}>
+      <HeaderFrame title="MAW Foundation">
       <AppShell
         layout={effectiveUi === null || effectiveUi.layout.source === 'default' ? undefined : effectiveUi.layout}
         sidebar={
@@ -522,14 +533,16 @@ function Shell({ offlineEnabled, setOfflineEnabled }: {
             footer={(collapsed) => <SidebarUser collapsed={collapsed} name={session.userId} role={session.role} />}
           />
         }
-        header={<Breadcrumbs />}
-        actions={<TopBarActions />}
+        header={<HeaderLeft />}
+        actions={<HeaderRight />}
       >
+        <CrumbStrip />
         <OfflineBanner style={{ marginBottom: 'var(--maw-space-md)' }} />
         <PagePathsProvider base={urlBase} entries={pagePaths}>
           <PageContent page={page} onFeatureChange={handleFeatureChange} featureOverrides={featureOverrides} />
         </PagePathsProvider>
       </AppShell>
+      </HeaderFrame>
       {previewUi !== null && (
         <div
           role="status"

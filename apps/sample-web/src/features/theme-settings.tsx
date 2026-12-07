@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { Card, Stack, Badge, Banner, Button, TextAreaField, useTheme, useDynamicAccess, ListPage } from '@mawsoftwares/ui-web';
+import { Card, Stack, Badge, Banner, Button, TextAreaField, useTheme, useDynamicAccess } from '@mawsoftwares/ui-web';
+import { ListPage } from '../shell/ListPage';
 import { normalizeDesignMarkdown, type DesignMdNormalizeResult } from '@mawsoftwares/theme';
 import { sharedTheme } from '../api';
 

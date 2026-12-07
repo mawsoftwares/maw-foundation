@@ -7,7 +7,6 @@ import {
   DataTable,
   ErrorState,
   FormField,
-  ListPage,
   Modal,
   PageLoader,
   Select,
@@ -15,6 +14,7 @@ import {
   useToast,
   type ColumnDef,
 } from '@mawsoftwares/ui-web';
+import { ListPage } from '../shell/ListPage';
 import {
   createConfiguration,
   deleteConfiguration,

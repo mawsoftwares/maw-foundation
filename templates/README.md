@@ -133,3 +133,16 @@ Project C → modules/production
               ↓ (stable, generic)
          @mawsoftwares/production  ← only after proving abstraction
 ```
+
+## Header toolbar (apps that use the `shell/` header system)
+
+Apps built from BASE / sample-web render each page's title, search, filters and action buttons in the top bar
+(see the app's `src/shell/README.md`). Template web code is copied in unchanged, so after copying a module:
+
+- **List pages** (`users-module`'s `UsersList.tsx`, `crud-module`'s `pages/EntityView.tsx`, `storage-module/web/storage-settings.tsx`):
+  change `ListPage` to import from your app's `shell/ListPage` instead of `@mawsoftwares/ui-web` — same props. Optionally pass
+  `filters={[…]}` instead of a `toolbar` node so the filter lands in the Filter panel.
+- **`storage-module/web/storage/StorageManager.tsx`**: copy the `usePageToolbar({...})` block from sample-web's
+  `src/features/storage/StorageManager.tsx` if you want Files' title, search, sort and buttons in the top bar.
+
+Nothing needs to move into a package: this stays app-level code.

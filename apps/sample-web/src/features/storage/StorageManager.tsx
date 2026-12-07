@@ -13,6 +13,7 @@ import {
   useIsMobile,
 } from '@mawsoftwares/ui-web';
 import { formatBytes, type StorageApi, type StorageFile, type StorageFolder } from './api';
+import { usePageToolbar } from '../../shell/pageToolbar';
 import { UploadPanel } from './FileUploader';
 import { formatDate, iconOf, isPreviewable, kindOf } from './fileTypes';
 import { useUploadQueue } from './useUploadQueue';
@@ -230,6 +231,39 @@ export function StorageManager({ api, can = {}, title = 'Files', accept, maxSize
   const totalSize = files.reduce((n, f) => n + f.size, 0);
   const uploaderVisible = allow.upload && (showUploader || queue.items.length > 0);
 
+  usePageToolbar({
+    title,
+    count: `${files.length} file${files.length === 1 ? '' : 's'} · ${formatBytes(totalSize)}`,
+    search: { value: search, onChange: setSearch, placeholder: 'Search files…' },
+    filters: [
+      {
+        key: 'sort', label: 'Sort by', type: 'chips', value: sort, defaultValue: 'name',
+        options: [{ value: 'name', label: 'Name' }, { value: 'newest', label: 'Newest' }, { value: 'largest', label: 'Largest' }],
+        onChange: (v) => setSort(v as SortKey),
+      },
+    ],
+    extra: (
+      <div role="group" aria-label="View" style={{ display: 'inline-flex', padding: 2, gap: 2, borderRadius: 8, background: 'var(--maw-bgMuted)' }}>
+        {(['list', 'grid'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-label={m === 'list' ? 'List view' : 'Grid view'}
+            aria-pressed={view === m}
+            onClick={() => setViewMode(m)}
+            style={{ width: 28, height: 26, border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 14, color: 'var(--maw-fg)', background: view === m ? 'var(--maw-surface)' : 'transparent', boxShadow: view === m ? 'var(--maw-shadow-sm)' : 'none' }}
+          >
+            {m === 'list' ? '☰' : '▦'}
+          </button>
+        ))}
+      </div>
+    ),
+    actions: [
+      ...(allow.createFolder ? [{ key: 'folder', label: 'New folder', icon: 'plus' as const, compact: true, variant: 'ghost' as const, onClick: () => setShowNew(true) }] : []),
+      ...(allow.upload ? [{ key: 'upload', label: queue.busy ? 'Uploading…' : 'Upload', icon: 'upload' as const, onClick: () => setShowUploader((v) => !v) }] : []),
+    ],
+  });
+
   return (
     <div
       onDragEnter={(e) => allow.upload && e.dataTransfer.types.includes('Files') && setDragging(true)}
@@ -259,20 +293,6 @@ export function StorageManager({ api, can = {}, title = 'Files', accept, maxSize
         </div>
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--maw-space-md)', marginBottom: 'var(--maw-space-md)' }}>
-        <h1 style={{ margin: 0, fontSize: isMobile ? 'var(--maw-text-lg)' : 'var(--maw-text-xl, 1.5rem)', flex: '1 1 auto' }}>{title}</h1>
-        <div style={{ display: 'flex', gap: 'var(--maw-space-sm)', flex: isMobile ? '1 1 100%' : '0 0 auto' }}>
-          {allow.createFolder && (
-            <Button variant="ghost" onClick={() => setShowNew(true)} style={isMobile ? { flex: 1 } : undefined}>＋ New folder</Button>
-          )}
-          {allow.upload && (
-            <Button onClick={() => setShowUploader((v) => !v)} style={isMobile ? { flex: 1 } : undefined}>
-              {queue.busy ? 'Uploading…' : '⬆ Upload'}
-            </Button>
-          )}
-        </div>
-      </div>
-
       <nav aria-label="Folder path" style={{ display: 'flex', alignItems: 'center', gap: 4, overflowX: 'auto', whiteSpace: 'nowrap', paddingBottom: 4, marginBottom: 'var(--maw-space-sm)' }}>
         {trail.map((crumb, i) => (
           <span key={`${crumb.id ?? 'root'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -290,25 +310,6 @@ export function StorageManager({ api, can = {}, title = 'Files', accept, maxSize
         <UploadPanel queue={queue} accept={accept} maxSizeBytes={maxSizeBytes} style={{ marginBottom: 'var(--maw-space-lg)' }} />
       )}
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--maw-space-sm)', alignItems: 'center', marginBottom: 'var(--maw-space-md)' }}>
-        <div style={{ flex: isMobile ? '1 1 100%' : '1 1 200px', minWidth: 0 }}>
-          <TextField value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search files…" aria-label="Search files" />
-        </div>
-        <select
-          aria-label="Sort files"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
-          style={{ padding: '8px 10px', borderRadius: 'var(--maw-radius-md)', border: '1px solid var(--maw-border)', background: 'var(--maw-surface)', color: 'var(--maw-fg)', minHeight: 40 }}
-        >
-          <option value="name">Name</option>
-          <option value="newest">Newest</option>
-          <option value="largest">Largest</option>
-        </select>
-        <div role="group" aria-label="View" style={{ display: 'inline-flex', gap: 4 }}>
-          <IconButton label="List view" aria-pressed={view === 'list'} onClick={() => setViewMode('list')} style={view === 'list' ? { background: 'var(--maw-infoBg)' } : undefined}>☰</IconButton>
-          <IconButton label="Grid view" aria-pressed={view === 'grid'} onClick={() => setViewMode('grid')} style={view === 'grid' ? { background: 'var(--maw-infoBg)' } : undefined}>▦</IconButton>
-        </div>
-      </div>
 
       {error ? (
         <ErrorState title="Couldn't load files" message={error} retry={reload} />

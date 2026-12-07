@@ -75,8 +75,17 @@ import { createReportingRoutes } from './reporting-routes';
 import {
   PgAuditStore,
   createAuditMiddleware,
+  purgeExpired,
   type IAuditStore,
 } from '@mawsoftwares/audit';
+import {
+  AUTH_EVENTS,
+  TrackedSessionService,
+  createSessionGuard,
+  readMaxConcurrentSessions,
+  readSessionId,
+  recordAuthEvent,
+} from './session-control';
 import { createCommunication, SmtpNotificationProvider } from '@mawsoftwares/communication';
 import { createAuthEmailSender } from './auth-emails';
 import {
@@ -306,10 +315,25 @@ const refreshTokens = new RefreshTokens(data.refreshStore, 60 * 60 * 24 * 30);
 
 const hasher = ScryptHasher;
 const userRepository = data.userRepository;
-const sessionService = new SessionService({
+// One active login per user: a new login signs the older ones out. MAX_CONCURRENT_SESSIONS raises the limit.
+const sessionService = new TrackedSessionService({
   store: data.sessionStore,
-  config: DEFAULT_SECURITY_CONFIG.session,
+  config: {
+    ...DEFAULT_SECURITY_CONFIG.session,
+    maxConcurrentSessions: readMaxConcurrentSessions(process.env['MAX_CONCURRENT_SESSIONS']),
+  },
 });
+sessionService.onReplaced = async ({ newSession, replaced }) => {
+  for (const old of replaced) {
+    await recordAuthEvent(data.auditStore, {
+      tenantId: old.tenantId,
+      userId: old.userId,
+      event: AUTH_EVENTS.replaced,
+      session: old,
+      details: { replacedBySessionId: newSession.id, newIp: newSession.ipAddress, newUserAgent: newSession.userAgent },
+    });
+  }
+};
 
 const emailVerification = new EmailVerification({
   store: data.emailVerificationStore,
@@ -446,9 +470,11 @@ const queueService = new QueueService({ provider: queueProvider, logger: log.chi
 const workerRegistry = new WorkerRegistry();
 
 workerRegistry.register('audit.cleanup', async (job) => {
-  const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  log.info('Running audit cleanup', { cutoff, tenantId: job.context.tenantId });
-  return { success: true, result: { cutoff } };
+  const retentionDays = getEnvInt('AUDIT_RETENTION_DAYS', 365);
+  const keepResources = (getEnv('AUDIT_KEEP_RESOURCES') ?? '').split(',').map((r) => r.trim()).filter((r) => r !== '');
+  const deleted = await purgeExpired(data.auditStore, { retentionDays, keepResources });
+  log.info('Audit cleanup finished', { retentionDays, deleted });
+  return { success: true, result: { retentionDays, deleted } };
 });
 
 workerRegistry.register('notification.send', async (job) => {
@@ -587,6 +613,17 @@ workerRegistry.register('storage.cleanup', async () => {
   return { success: true, result: { ...report } };
 });
 const storageCleanupMinutes = getEnvInt('STORAGE_CLEANUP_INTERVAL_MINUTES', 60);
+// Audit retention: AUDIT_RETENTION_DAYS (default 365) is applied once a day; 0 disables the schedule.
+const auditCleanupHours = getEnvInt('AUDIT_CLEANUP_INTERVAL_HOURS', 24);
+let auditCleanupTimer: ReturnType<typeof setInterval> | undefined;
+if (auditCleanupHours > 0) {
+  auditCleanupTimer = setInterval(() => {
+    void queueService
+      .enqueue({ type: 'audit.cleanup', data: {}, context: { tenantId: 'system', userId: 'system' } })
+      .catch(() => log.error('Could not enqueue audit cleanup'));
+  }, auditCleanupHours * 60 * 60_000);
+  auditCleanupTimer.unref();
+}
 let storageCleanupTimer: ReturnType<typeof setInterval> | undefined;
 if (storageCleanupMinutes > 0) {
   storageCleanupTimer = setInterval(() => {
@@ -617,6 +654,9 @@ app.use(createTenantMiddleware({
   rejectOnMissing: false,
 }));
 
+// Signs out requests whose session was replaced by a newer login (see session-control.ts).
+app.use(createSessionGuard(sessionService));
+
 // --- Auth routes ---
 
 /**
@@ -629,9 +669,11 @@ async function buildLoginResponse(user: UserRecord, session: ServerSession) {
     tenantId: user.tenantId, userId: user.id, role: user.role,
     audience: user.audience, scopeId: user.scopeId,
   };
-  const accessToken = signAccessToken(claims, JWT_SECRET, { ttlSeconds: DEFAULT_ACCESS_TTL_SECONDS, issueJti: true });
+  // `sid` ties the access token to its server session so a replaced session stops working at once.
+  const accessToken = signAccessToken(Object.assign({}, claims, { sid: session.id }), JWT_SECRET, { ttlSeconds: DEFAULT_ACCESS_TTL_SECONDS, issueJti: true });
   const refreshToken = await refreshTokens.issue(user.tenantId, user.id);
   await sessionService.updateRefreshTokenHash(session.id, hashToken(refreshToken));
+  await recordAuthEvent(data.auditStore, { tenantId: user.tenantId, userId: user.id, event: AUTH_EVENTS.login, session });
 
   const role = cache.getRoleByCode(user.role);
   const permissions = role ? await cache.getUserPermissions(role.id) : [];
@@ -745,15 +787,28 @@ app.post('/auth/mfa/challenge', (req, res) => {
 app.post('/auth/refresh', (req, res) => {
   void (async () => {
     const { refreshToken } = req.body as { refreshToken?: string };
-    const rotated = refreshToken !== undefined ? await refreshTokens.rotate(refreshToken) : null;
+    if (refreshToken === undefined) { res.status(HttpStatus.UNAUTHORIZED).json({ error: 'invalid refresh token' }); return; }
+    const presentedHash = hashToken(refreshToken);
+    const rotated = await refreshTokens.rotate(refreshToken);
     if (rotated === null) { res.status(HttpStatus.UNAUTHORIZED).json({ error: 'invalid refresh token' }); return; }
+    // The refresh token must belong to a live session; a replaced one is dead even if the token itself is valid.
+    const session = (await sessionService.listForUser(rotated.tenantId, rotated.userId))
+      .find((s) => s.refreshTokenHash === presentedHash);
+    if (session === undefined) {
+      await refreshTokens.revoke(rotated.token);
+      await recordAuthEvent(data.auditStore, { tenantId: rotated.tenantId, userId: rotated.userId, event: AUTH_EVENTS.refreshDenied });
+      res.status(HttpStatus.UNAUTHORIZED).json({ error: { code: 'SESSION_REPLACED', message: 'You were signed out because this account signed in somewhere else.' } });
+      return;
+    }
     const user = await userRepository.findById(rotated.userId);
     if (user === null) { res.status(HttpStatus.UNAUTHORIZED).json({ error: 'unknown user' }); return; }
+    await sessionService.updateRefreshTokenHash(session.id, hashToken(rotated.token));
+    await sessionService.touchLastActive(session.id);
     const claims: AuthClaims = {
       tenantId: user.tenantId, userId: user.id, role: user.role,
       audience: user.audience, scopeId: user.scopeId,
     };
-    const accessToken = signAccessToken(claims, JWT_SECRET, { issueJti: true });
+    const accessToken = signAccessToken(Object.assign({}, claims, { sid: session.id }), JWT_SECRET, { issueJti: true });
     res.json({ tokens: { accessToken, refreshToken: rotated.token } });
   })();
 });
@@ -762,7 +817,14 @@ app.post('/auth/logout', (req, res) => {
   void (async () => {
     const { refreshToken, sessionId } = req.body as { refreshToken?: string; sessionId?: string };
     if (refreshToken !== undefined) await refreshTokens.revoke(refreshToken);
-    if (sessionId !== undefined) await sessionService.revoke(sessionId);
+    const sid = sessionId ?? readSessionId(req.headers.authorization);
+    if (sid !== undefined) {
+      const session = await sessionService.findById(sid);
+      await sessionService.revoke(sid);
+      if (session !== null && session.revokedAt === null) {
+        await recordAuthEvent(data.auditStore, { tenantId: session.tenantId, userId: session.userId, event: AUTH_EVENTS.logout, session });
+      }
+    }
     res.json({ ok: true });
   })();
 });
@@ -805,7 +867,9 @@ app.get('/auth/social/:provider/callback', async (req, res) => {
     const redirectUri = `${req.protocol}://${req.get('host')}/auth/social/${provider}/callback`;
     const result = await socialAuthService.authenticate(provider, code, redirectUri, tenantId);
     const claims: AuthClaims = { userId: result.user.id, tenantId: result.user.tenantId, role: result.user.role, audience: result.user.audience ?? 'admin', scopeId: result.user.scopeId ?? undefined };
-    const accessToken = signAccessToken(claims, JWT_SECRET, { ttlSeconds: DEFAULT_ACCESS_TTL_SECONDS, issueJti: true });
+    const session = await sessionService.create(result.user.tenantId, result.user.id, requestContext(req));
+    const accessToken = signAccessToken(Object.assign({}, claims, { sid: session.id }), JWT_SECRET, { ttlSeconds: DEFAULT_ACCESS_TTL_SECONDS, issueJti: true });
+    await recordAuthEvent(data.auditStore, { tenantId: result.user.tenantId, userId: result.user.id, event: AUTH_EVENTS.login, session, details: { provider } });
     res.json({ accessToken, user: { id: result.user.id, email: result.user.email, role: result.user.role }, isNewUser: result.isNewUser, linkedProviders: result.linkedProviders });
   } catch (err) {
     handleAuthError(res, err);
@@ -826,6 +890,8 @@ app.use(createAuditMiddleware({
     return maw ? { tenantId: maw.claims.tenantId, userId: maw.claims.userId } : undefined;
   },
   ignorePaths: ['/health', '/auth'],
+  // Writes only (reads are request-log material). RBAC and layout record their own, richer events.
+  skipPaths: ['/api/v1/rbac', '/api/v1/layout'],
 }) as express.RequestHandler);
 
 // --- Protected resources (dynamic RBAC) ---
@@ -892,7 +958,7 @@ app.post('/billing', auth.requireAuth, auth.requirePermission('Create_Billing'),
 app.get('/audit-logs', auth.requireAuth, auth.audienceGuard('admin'), auth.requirePermission('Read_AuditLogs'), (req, res) => {
   void (async () => {
     try {
-      const { userId, resource, limit, page } = req.query as { userId?: string; resource?: string; limit?: string; page?: string };
+      const { userId, resource, action, resourceId, from, to, limit, page } = req.query as { userId?: string; resource?: string; action?: string; resourceId?: string; from?: string; to?: string; limit?: string; page?: string };
       const maw = (req as DynamicAuthedRequest).maw!;
       
       const parsedLimit = limit ? parseInt(limit, 10) : 50;
@@ -904,6 +970,10 @@ app.get('/audit-logs', auth.requireAuth, auth.audienceGuard('admin'), auth.requi
           tenantId: maw.claims.tenantId,
           userId,
           resource,
+          action,
+          resourceId,
+          from,
+          to,
           limit: parsedLimit,
           offset,
         }),
@@ -911,6 +981,10 @@ app.get('/audit-logs', auth.requireAuth, auth.audienceGuard('admin'), auth.requi
           tenantId: maw.claims.tenantId,
           userId,
           resource,
+          action,
+          resourceId,
+          from,
+          to,
         })
       ]);
 
@@ -1216,6 +1290,7 @@ async function shutdown(): Promise<void> {
   if (closed) return;
   closed = true;
   if (storageCleanupTimer !== undefined) clearInterval(storageCleanupTimer);
+  if (auditCleanupTimer !== undefined) clearInterval(auditCleanupTimer);
   cache.stopAutoRefresh();
   tokenBlacklist.destroy();
   rateLimiter.destroy();

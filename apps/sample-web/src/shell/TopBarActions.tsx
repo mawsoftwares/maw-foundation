@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type ReactNode, type CSSProperties } from 'react';
+import { useState, useRef, useEffect, type ReactNode, type CSSProperties, useSyncExternalStore } from 'react';
 import {
   useAuth,
   useBrand,
@@ -8,11 +8,17 @@ import {
   Avatar,
   Icon,
   IconButton,
-  Popover,
 } from '@mawsoftwares/ui-web';
+import { ZoomSafePopover as Popover } from './ZoomSafePopover';
+import { TypographyControls } from './TypographyControls';
 import { AVAILABLE_TENANTS } from '../brand-setup';
 import { client } from '../api';
 import { API_BASE_URL } from '../config';
+import { getAppearance, subscribeAppearance } from './appearance';
+import { useHeaderDesign } from './useHeaderDesign';
+import { useShowBreadcrumbs } from './breadcrumbPref';
+
+const useAppearance = () => useSyncExternalStore(subscribeAppearance, getAppearance);
 
 const selectStyle: CSSProperties = {
   width: '100%',
@@ -62,7 +68,12 @@ function readProfile(res: { data?: HeaderProfile } | HeaderProfile | null): Head
   return res as HeaderProfile;
 }
 
-export function TopBarActions(): ReactNode {
+/** `style` / `className` style the wrapper from outside; avatar size and name come from appearance.config.ts. */
+export function TopBarActions({ style, className }: { style?: CSSProperties; className?: string } = {}): ReactNode {
+  const { header } = useAppearance();
+  const design = useHeaderDesign();
+  const [showCrumbs, setShowCrumbs] = useShowBreadcrumbs(design.breadcrumbs);
+  const profileKind = design.profile ?? 'chip';
   const { session, logout } = useAuth();
   const { t, locale, setLocale, availableLocales } = useI18n();
   const { isDark, toggleColorMode, brand, switchTenant } = useBrand();
@@ -133,12 +144,18 @@ export function TopBarActions(): ReactNode {
         </select>
       </div>
 
+      <Button variant="ghost" onClick={() => setShowCrumbs(!showCrumbs)} style={{ width: '100%' }}>
+        {showCrumbs ? '✓ ' : ''}Breadcrumbs
+      </Button>
+
       <div>
         <div style={rowLabel}>Theme</div>
         <Button variant="ghost" onClick={toggleColorMode} style={{ width: '100%' }}>
           {isDark ? '☀️ Light' : '🌙 Dark'}
         </Button>
       </div>
+
+      <TypographyControls />
 
       <Button
         variant="danger"
@@ -151,7 +168,7 @@ export function TopBarActions(): ReactNode {
   );
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+    <div className={className} style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, ...style }}>
       <IconButton label={isDark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleColorMode}>
         <Icon name={isDark ? 'sun' : 'moon'} size={18} />
       </IconButton>
@@ -164,15 +181,17 @@ export function TopBarActions(): ReactNode {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            padding: '4px 10px 4px 4px',
+            padding: profileKind === 'chip' ? '4px 10px 4px 4px' : 2,
             borderRadius: 'var(--maw-radius-pill)',
-            border: '1px solid var(--maw-border)',
-            background: 'var(--maw-surface)',
+            border: profileKind === 'chip' ? '1px solid var(--maw-border)' : 'none',
+            background: profileKind === 'chip' ? 'var(--maw-surface)' : 'transparent',
             cursor: 'pointer',
-            maxWidth: 220,
+            maxWidth: header?.chipMaxWidth ?? 220,
           }}
         >
-          <Avatar src={avatarSrc} name={displayName} size={28} />
+          <Avatar src={avatarSrc} name={displayName} size={header?.avatarSize ?? 28} />
+          {header?.showName !== false && profileKind !== 'avatar' && (
+          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
           <span style={{
             fontSize: 'var(--maw-text-sm)',
             fontWeight: 600,
@@ -183,6 +202,11 @@ export function TopBarActions(): ReactNode {
           }}>
             {displayName}
           </span>
+          {profileKind === 'nameRole' && (
+            <span style={{ fontSize: 11, color: 'var(--maw-fgMuted)', textTransform: 'capitalize' }}>{String(session.role).replace(/[_-]+/g, ' ')}</span>
+          )}
+          </span>
+          )}
         </button>
       </div>
       <Popover

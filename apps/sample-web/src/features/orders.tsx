@@ -3,7 +3,6 @@ import { ApiError } from '@mawsoftwares/api-client';
 import type { Order } from '@mawsoftwares/sdk';
 import type { ApiSuccessResponse } from '@mawsoftwares/api/response/types';
 import {
-  ListPage,
   DataTable,
   Badge,
   Button,
@@ -18,6 +17,7 @@ import {
   type ColumnDef,
   type SortState,
 } from '@mawsoftwares/ui-web';
+import { ListPage } from '../shell/ListPage';
 import { client } from '../api';
 
 const COLUMNS: ColumnDef<Order>[] = [

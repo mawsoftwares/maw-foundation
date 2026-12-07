@@ -1,10 +1,24 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { ApiError } from '@mawsoftwares/api-client';
 import {
-  ListPage, DataTable, Badge, Button, Modal, TextField, TextArea, Select, Toggle,
-  useForm, useToast, useDynamicAccess, ErrorState, PageLoader, Tabs, Card,
+  DataTable,
+  Badge,
+  Button,
+  Modal,
+  TextField,
+  TextArea,
+  Select,
+  Toggle,
+  useForm,
+  useToast,
+  useDynamicAccess,
+  ErrorState,
+  PageLoader,
+  Tabs,
+  Card,
   type ColumnDef,
 } from '@mawsoftwares/ui-web';
+import { ListPage } from '../shell/ListPage';
 import { client } from '../api';
 
 // ---------------------------------------------------------------------------

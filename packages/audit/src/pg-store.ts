@@ -1,7 +1,7 @@
 import type { DrizzleDb } from '@mawsoftwares/database';
 import { schema } from '@mawsoftwares/database';
-import { eq, and, gte, lte, count, desc, sql } from 'drizzle-orm';
-import type { IAuditStore, AuditEntry, AuditInput, AuditFilters } from './types';
+import { eq, and, gte, lt, lte, count, desc, notInArray } from 'drizzle-orm';
+import type { IAuditStore, AuditEntry, AuditInput, AuditFilters, PurgeOptions } from './types';
 
 export class PgAuditStore implements IAuditStore {
   constructor(private readonly db: DrizzleDb) {}
@@ -56,6 +56,19 @@ export class PgAuditStore implements IAuditStore {
       .from(schema.auditLogs)
       .where(conditions.length > 0 ? and(...conditions) : undefined);
     return rows[0]?.count ?? 0;
+  }
+
+  async deleteOlderThan(cutoff: string, options?: PurgeOptions): Promise<number> {
+    const conditions = [lt(schema.auditLogs.createdAt, new Date(cutoff))];
+    if (options?.tenantId) conditions.push(eq(schema.auditLogs.tenantId, options.tenantId));
+    if (options?.keepResources !== undefined && options.keepResources.length > 0) {
+      conditions.push(notInArray(schema.auditLogs.resource, [...options.keepResources]));
+    }
+    const deleted = await this.db
+      .delete(schema.auditLogs)
+      .where(and(...conditions))
+      .returning({ id: schema.auditLogs.id });
+    return deleted.length;
   }
 
   private buildConditions(filters?: AuditFilters) {

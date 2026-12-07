@@ -43,8 +43,20 @@ export interface AuditFilters {
 // Store contract (port)
 // ---------------------------------------------------------------------------
 
+export interface PurgeOptions {
+  /** Limit the purge to one tenant. */
+  tenantId?: string;
+  /** Keep every row whose resource is listed here, however old (e.g. long-lived security events). */
+  keepResources?: readonly string[];
+}
+
 export interface IAuditStore {
   record(entry: AuditInput): Promise<AuditEntry>;
   query(filters?: AuditFilters): Promise<AuditEntry[]>;
   count(filters?: AuditFilters): Promise<number>;
+  /**
+   * Retention: delete rows created before `cutoff` (ISO timestamp); returns how many were removed.
+   * Optional so existing custom stores keep compiling; `purgeExpired` skips stores without it.
+   */
+  deleteOlderThan?(cutoff: string, options?: PurgeOptions): Promise<number>;
 }

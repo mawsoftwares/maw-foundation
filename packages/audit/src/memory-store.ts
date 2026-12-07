@@ -1,4 +1,4 @@
-import type { IAuditStore, AuditEntry, AuditInput, AuditFilters } from './types';
+import type { IAuditStore, AuditEntry, AuditInput, AuditFilters, PurgeOptions } from './types';
 
 export class MemoryAuditStore implements IAuditStore {
   private readonly entries: AuditEntry[] = [];
@@ -41,6 +41,20 @@ export class MemoryAuditStore implements IAuditStore {
   async count(filters?: AuditFilters): Promise<number> {
     const all = await this.query({ ...filters, limit: Number.MAX_SAFE_INTEGER, offset: 0 });
     return all.length;
+  }
+
+  async deleteOlderThan(cutoff: string, options?: PurgeOptions): Promise<number> {
+    const keep = new Set(options?.keepResources ?? []);
+    const before = this.entries.length;
+    const kept = this.entries.filter(
+      (e) =>
+        e.timestamp >= cutoff ||
+        keep.has(e.resource) ||
+        (options?.tenantId !== undefined && e.tenantId !== options.tenantId),
+    );
+    this.entries.length = 0;
+    this.entries.push(...kept);
+    return before - kept.length;
   }
 
   getAll(): readonly AuditEntry[] {
