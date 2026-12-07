@@ -257,6 +257,12 @@ Dependencies only flow **downward**. A UI package may use the API client and RBA
 
 ---
 
+### `@mawsoftwares/desktop-activation` — `packages/desktop-activation`
+
+**What it does:** Install protection for Electron desktop apps. The app opens only with a signed activation code (Ed25519, offline) that we issue per app or customer, with optional expiry and grace period. Ships `createActivationGuard()` for the app and the `maw-activation` CLI (`keygen`, `issue`, `list`, `backup`, `restore`) for us.
+
+**Use it when:** Any desktop shell (sample-desktop, MAW-HUB, USN apps, client hospital app) must not be installable by people we have not given a code. See [`packages/desktop-activation/README.md`](../packages/desktop-activation/README.md).
+
 ### `@mawsoftwares/deploy` — `packages/deployment`
 
 **What it does:** Configuration-driven deployment CLI. Shared PM2/nginx/Docker templates live here; each project adds a thin `deploy/` folder with `app.config.json` + `.env` per environment. Supports backend (git + PM2), frontend (local build + static upload), and Docker (e.g. PHP) kinds, plus dry-run and rollback helpers.
@@ -334,6 +340,7 @@ There is no `@mawsoftwares/users` package. Copy the template into the product an
 | `packages/import-export` | `@mawsoftwares/import-export` | CSV/JSON import & export pipeline |
 | `packages/reporting` | `@mawsoftwares/reporting` | Report definitions and execution |
 | `packages/deployment` | `@mawsoftwares/deploy` | Config-driven deploy CLI |
+| `packages/desktop-activation` | `@mawsoftwares/desktop-activation` | Signed activation codes for Electron installs |
 
 ---
 

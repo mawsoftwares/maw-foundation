@@ -404,6 +404,12 @@ importers:
 
   packages/deployment: {}
 
+  packages/desktop-activation:
+    dependencies:
+      electron:
+        specifier: '>=28'
+        version: 35.7.5
+
   packages/feature-flags:
     dependencies:
       '@mawsoftwares/core':
